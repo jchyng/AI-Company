@@ -35,6 +35,15 @@ class BaseWorker(ABC):
         except Exception:
             pass  # DB 미초기화 상태(테스트 등)에서는 무시
 
+    def stop(self):
+        """현재 작업 중단. 서브클래스에서 오버라이드 가능."""
+        self._status = "idle"
+        try:
+            from db.models import update_worker_status
+            update_worker_status(self.id, "idle")
+        except Exception:
+            pass
+
     def new_conversation(self) -> Conversation:
         """새 대화 시작"""
         conv_id = f"conv-{uuid.uuid4().hex[:8]}"

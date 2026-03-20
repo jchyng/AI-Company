@@ -2,6 +2,7 @@
 
 import logging
 import subprocess
+import threading
 import json
 import os
 from typing import Annotated, Literal
@@ -251,36 +252,48 @@ def _guard_node(state: DeveloperState) -> dict:
     return {"consecutive_skip": 0, "prev_inputs": [action_input]}
 
 
-def _make_executor_node(workspace: str):
-    """workspace가 바인딩된 executor 노드 생성"""
+def _make_executor_node(workspace: str, stop_event: threading.Event, process_holder: list):
+    """workspace + stop_event가 바인딩된 executor 노드 생성"""
     cwd = workspace if workspace else None
 
     def _executor_node(state: DeveloperState) -> dict:
+        if stop_event.is_set():
+            return {"exec_success": False, "exec_output": "", "exec_summary": "작업이 중단되었습니다"}
+
         action_input = state.get("action_input", "").strip()
         if not action_input:
-            return {
-                "exec_success": False,
-                "exec_output": "",
-                "exec_summary": "실행 오류: action_input이 비어 있습니다",
-            }
+            return {"exec_success": False, "exec_output": "",
+                    "exec_summary": "실행 오류: action_input이 비어 있습니다"}
 
         logger.info("실행 workspace=%s | %s", workspace or "CWD", action_input[:100])
 
         try:
-            result = subprocess.run(
+            proc = subprocess.Popen(
                 ["claude", "-p", action_input, "--dangerously-skip-permissions"],
-                capture_output=True, text=True, encoding="utf-8", timeout=120,
-                cwd=cwd,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, encoding="utf-8", cwd=cwd,
             )
-            output = (result.stdout or "").strip()
-            error = (result.stderr or "").strip()
+            process_holder.clear()
+            process_holder.append(proc)
+            try:
+                stdout, stderr = proc.communicate(timeout=120)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                return {"exec_success": False, "exec_output": "", "exec_summary": "TIMEOUT: 120초 초과"}
+            finally:
+                process_holder.clear()
+
+            if stop_event.is_set():
+                return {"exec_success": False, "exec_output": "", "exec_summary": "작업이 중단되었습니다"}
+
+            output = (stdout or "").strip()
+            error = (stderr or "").strip()
             full = output + ("\n" + error if error else "")
-            success = result.returncode == 0
+            success = proc.returncode == 0
             summary = _summarize_output(full)
-        except subprocess.TimeoutExpired:
-            output, success, summary = "", False, "TIMEOUT: 120초 초과"
         except Exception as e:
-            output, success, summary = "", False, f"실행 오류: {str(e)}"
+            return {"exec_success": False, "exec_output": "", "exec_summary": f"실행 오류: {str(e)}"}
 
         if output:
             logger.debug("Output:\n%s", output[:500])
@@ -346,12 +359,16 @@ def _route_after_evaluator(state: DeveloperState) -> Literal["controller", "__en
 # 5. 그래프 빌더
 # =============================================================
 
-def build_developer_graph(workspace: str = ""):
+def build_developer_graph(workspace: str = "",
+                          stop_event: threading.Event = None,
+                          process_holder: list = None):
     """Developer용 LangGraph 조립"""
+    stop_event = stop_event or threading.Event()
+    process_holder = process_holder if process_holder is not None else []
     graph = StateGraph(DeveloperState)
     graph.add_node("controller", _controller_node)
     graph.add_node("guard", _guard_node)
-    graph.add_node("executor", _make_executor_node(workspace))
+    graph.add_node("executor", _make_executor_node(workspace, stop_event, process_holder))
     graph.add_node("evaluator", _evaluator_node)
     graph.add_edge(START, "controller")
     graph.add_edge("controller", "guard")
@@ -372,7 +389,25 @@ class DeveloperWorker(BaseWorker):
         super().__init__(worker_id, name, role="developer", project=project, workspace=workspace)
         if workspace:
             os.makedirs(workspace, exist_ok=True)
-        self.app = build_developer_graph(workspace)
+        self._stop_event = threading.Event()
+        self._process_holder: list = []
+        self.app = build_developer_graph(workspace, self._stop_event, self._process_holder)
+
+    def stop(self):
+        """현재 실행 중인 subprocess와 LangGraph 루프 중단"""
+        self._stop_event.set()
+        if self._process_holder:
+            try:
+                self._process_holder[0].kill()
+            except Exception:
+                pass
+        self._status = "idle"
+        try:
+            from db.models import update_worker_status
+            update_worker_status(self.id, "idle")
+        except Exception:
+            pass
+        logger.info("Developer %s 작업 중단됨", self.id)
 
     def execute(self, message: str) -> dict:
         if not self.current_conv:
@@ -392,6 +427,7 @@ class DeveloperWorker(BaseWorker):
 
 이전 대화를 참고하여 현재 요청을 수행하라. 이전에 만든 파일이 있으면 그것을 기반으로 작업하라."""
 
+        self._stop_event.clear()
         self.status = "working"
 
         initial_state = {
