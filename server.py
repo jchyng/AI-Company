@@ -330,6 +330,41 @@ def get_history(worker_id: str):
 
 
 # =============================================================
+# Telegram
+# =============================================================
+
+class TelegramSetupRequest(BaseModel):
+    bot_token: str
+    chat_id: str
+
+
+@app.post("/telegram/setup", summary="Telegram 봇 설정")
+def telegram_setup(req: TelegramSetupRequest):
+    from integrations.telegram import configure
+    configure(req.bot_token, req.chat_id)
+    return {"message": "Telegram 설정 완료"}
+
+
+@app.post("/telegram/webhook", summary="Telegram 웹훅 수신")
+async def telegram_webhook(request: Request):
+    body = await request.json()
+    from integrations.telegram import parse_webhook
+    msg = parse_webhook(body)
+    if not msg:
+        return {"ok": True}
+
+    # CEO 응답을 메시지 버스로 발행
+    bus.publish("ceo", "chat", msg["text"], channel_id="general")
+
+    # 보류 큐 해소
+    from db.models import load_pending, resolve_pending
+    for item in load_pending():
+        resolve_pending(item["id"])
+
+    return {"ok": True}
+
+
+# =============================================================
 # 실행
 # =============================================================
 
