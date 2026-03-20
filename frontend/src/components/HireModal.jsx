@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react'
+import React, { useState } from 'react'
 import { useMessageStore } from '../stores/messageStore'
 
 const ROLES = ['developer', 'pm']
@@ -8,33 +8,18 @@ export default function HireModal({ onClose }) {
   const [form, setForm] = useState({ role: 'developer', name: '', workspace: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const dirInputRef = useRef(null)
 
   const set = (key, val) => setForm((f) => ({ ...f, [key]: val }))
 
   const handleDirPick = async () => {
-    // showDirectoryPicker API (Chrome 86+) — 폴더 이름만 얻을 수 있음
-    if (window.showDirectoryPicker) {
-      try {
-        const handle = await window.showDirectoryPicker()
-        // 전체 경로는 브라우저 보안 제한으로 얻을 수 없으므로
-        // 폴더명을 채워주고 사용자가 앞 경로를 직접 수정하도록 안내
-        set('workspace', handle.name)
-      } catch (e) {
-        // 사용자가 취소한 경우 무시
-        if (e.name !== 'AbortError') console.error(e)
-      }
-      return
-    }
-    // fallback: <input webkitdirectory>
-    dirInputRef.current?.click()
-  }
-
-  const handleDirInputChange = (e) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      const folderName = file.webkitRelativePath.split('/')[0]
-      set('workspace', folderName)
+    if (!window.showDirectoryPicker) return
+    try {
+      const handle = await window.showDirectoryPicker()
+      // 브라우저 보안 제한으로 전체 경로는 얻을 수 없고 폴더명만 반환됨
+      // 사용자가 앞 경로를 직접 수정하도록 안내
+      set('workspace', handle.name)
+    } catch (e) {
+      if (e.name !== 'AbortError') console.error(e)
     }
   }
 
@@ -131,8 +116,10 @@ export default function HireModal({ onClose }) {
 
               {/* 경로 입력 안내 */}
               <div className="mt-1.5 text-xs text-gray-600 space-y-0.5">
-                <p>📂 버튼: 폴더명만 자동 입력 → 앞 경로를 직접 수정하세요</p>
-                <p>또는 파일 탐색기 주소창 클릭 후 경로를 복사해 붙여넣으세요</p>
+                {window.showDirectoryPicker
+                  ? <p>📂 버튼: 폴더명만 자동 입력됩니다. 앞 경로를 직접 수정하거나 파일 탐색기 주소창에서 복사해 붙여넣으세요</p>
+                  : <p>파일 탐색기 주소창을 클릭해 경로를 복사한 뒤 붙여넣으세요</p>
+                }
               </div>
 
               {/* 선택된 경로 미리보기 */}
@@ -148,14 +135,6 @@ export default function HireModal({ onClose }) {
                 </div>
               )}
 
-              {/* hidden file input fallback */}
-              <input
-                ref={dirInputRef}
-                type="file"
-                webkitdirectory=""
-                className="hidden"
-                onChange={handleDirInputChange}
-              />
             </div>
           )}
         </div>
