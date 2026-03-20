@@ -10,7 +10,7 @@ import sys
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from core.manager import WorkerManager
 
 load_dotenv()
@@ -38,12 +38,40 @@ async def lifespan(app: FastAPI):
 
 class HireRequest(BaseModel):
     role: str = "developer"
-    name: str = ""
+    name: str
     project: str = ""
     workspace: str = ""
 
+    @field_validator("name")
+    @classmethod
+    def name_not_empty(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("name은 필수입니다")
+        if len(v) > 50:
+            raise ValueError("name은 50자 이하여야 합니다")
+        return v
+
+    @field_validator("role")
+    @classmethod
+    def role_not_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("role은 필수입니다")
+        return v.strip()
+
+
 class ChatRequest(BaseModel):
     message: str
+
+    @field_validator("message")
+    @classmethod
+    def message_not_empty(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("message는 필수입니다")
+        if len(v) > 5000:
+            raise ValueError("message는 5000자 이하여야 합니다")
+        return v
 
 # =============================================================
 # FastAPI 앱
