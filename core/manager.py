@@ -4,6 +4,7 @@ import uuid
 from typing import Optional
 from workers.base import BaseWorker
 from workers.developer import DeveloperWorker
+from db.models import save_worker, update_worker_status, delete_worker, load_all_workers
 
 
 # 역할별 Worker 클래스 매핑 (새 직원 유형 추가 시 여기에 등록)
@@ -32,13 +33,29 @@ class WorkerManager:
         worker_cls = WORKER_ROLES[role]
         worker = worker_cls(worker_id, name, project, workspace)
         self.workers[worker_id] = worker
+        save_worker(worker.id, worker.role, worker.name,
+                    worker.project, worker.workspace, worker.status, worker.created_at)
         return worker
 
     def fire(self, worker_id: str) -> bool:
         if worker_id in self.workers:
             del self.workers[worker_id]
+            delete_worker(worker_id)
             return True
         return False
+
+    def restore_from_db(self):
+        """서버 재시작 시 DB에서 Worker 목록 복구"""
+        for row in load_all_workers():
+            role = row["role"]
+            if role not in WORKER_ROLES:
+                continue
+            worker_cls = WORKER_ROLES[role]
+            worker = worker_cls(row["id"], row["name"], row["project"], row["workspace"])
+            worker.status = "idle"  # 재시작 후 실행 중이던 작업은 초기화
+            worker.created_at = row["created_at"]
+            self.workers[worker.id] = worker
+            update_worker_status(worker.id, "idle")
 
     def get(self, worker_id: str) -> Optional[BaseWorker]:
         return self.workers.get(worker_id)

@@ -16,11 +16,24 @@ class BaseWorker(ABC):
         self.role = role              # "developer" | "pm" | "marketer"
         self.project = project
         self.workspace = workspace
-        self.status = "idle"          # idle | working | done | error
+        self._status = "idle"         # idle | working | done | error
         self.conversations: list[Conversation] = []
         self.current_conv: Optional[Conversation] = None
         self.last_state: Optional[dict] = None
         self.created_at = datetime.now().isoformat()
+
+    @property
+    def status(self) -> str:
+        return self._status
+
+    @status.setter
+    def status(self, value: str):
+        self._status = value
+        try:
+            from db.models import update_worker_status
+            update_worker_status(self.id, value)
+        except Exception:
+            pass  # DB 미초기화 상태(테스트 등)에서는 무시
 
     def new_conversation(self) -> Conversation:
         """새 대화 시작"""

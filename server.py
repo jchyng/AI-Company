@@ -39,6 +39,10 @@ def _validate_env():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _validate_env()
+    from db.database import init_db
+    init_db()
+    manager.restore_from_db()
+    logger.info("DB 초기화 완료 / Worker %d명 복구", len(manager.workers))
     yield
 
 # =============================================================
