@@ -1,5 +1,6 @@
 """Developer Worker - Claude Code CLI를 실행 엔진으로 사용하는 개발자 Agent"""
 
+import logging
 import subprocess
 import json
 import os
@@ -12,6 +13,7 @@ from workers.base import BaseWorker
 
 load_dotenv()
 _client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+logger = logging.getLogger(__name__)
 
 
 # =============================================================
@@ -192,9 +194,8 @@ def _controller_node(state: DeveloperState) -> dict:
         decision = {"action": "finish", "input": f"Controller 오류: {str(e)}",
                      "reason": "API 호출 실패", "completed_task": None}
 
-    print(f"\n=== 🔄 STEP {iteration}/15 ===")
-    print(f"🧠 Action: {decision.get('action')}")
-    print(f"📝 Reason: {decision.get('reason')}")
+    logger.info("STEP %d/15 | action=%s | reason=%s",
+                iteration, decision.get("action"), decision.get("reason"))
 
     return {
         "action": decision.get("action", "finish"),
@@ -234,7 +235,7 @@ def _guard_node(state: DeveloperState) -> dict:
 
     if is_duplicate:
         new_skip = consecutive_skip + 1
-        print(f"⚠️ 유사 명령 반복 감지 (연속 {new_skip}회)")
+        logger.warning("유사 명령 반복 감지 (연속 %d회): %s", new_skip, action_input[:60])
         return {
             "consecutive_skip": new_skip,
             "fail_count": state.get("fail_count", 0) + 1,
@@ -263,7 +264,7 @@ def _make_executor_node(workspace: str):
                 "exec_summary": "실행 오류: action_input이 비어 있습니다",
             }
 
-        print(f"⚡ 실행 (workspace={workspace or 'CWD'}): {action_input[:100]}...")
+        logger.info("실행 workspace=%s | %s", workspace or "CWD", action_input[:100])
 
         try:
             result = subprocess.run(
@@ -282,7 +283,7 @@ def _make_executor_node(workspace: str):
             output, success, summary = "", False, f"실행 오류: {str(e)}"
 
         if output:
-            print(f"Output:\n{output[:500]}")
+            logger.debug("Output:\n%s", output[:500])
 
         return {"exec_success": success, "exec_output": output[:1000], "exec_summary": summary}
 
@@ -311,12 +312,12 @@ def _evaluator_node(state: DeveloperState) -> dict:
         if completed_task:
             completed_items.append(completed_task)
         updates["completed"] = completed_items
-        print(f"✅ 성공")
+        logger.info("Step %d 성공", iteration)
     else:
         new_fail = state.get("fail_count", 0) + 1
         updates["fail_count"] = new_fail
         updates["errors"] = [summary[:200]]
-        print(f"❌ 실패 (누적: {new_fail}회)")
+        logger.warning("Step %d 실패 (누적: %d회)", iteration, new_fail)
         if new_fail >= 3:
             updates["finish_reason"] = "3회 연속 실패"
 

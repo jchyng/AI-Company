@@ -5,6 +5,7 @@ AI Company - 통합 FastAPI 서버
 새 직원 유형은 workers/ 에 추가하고 core/manager.py에 등록하면 됨.
 """
 
+import logging
 import os
 import sys
 from contextlib import asynccontextmanager
@@ -15,6 +16,13 @@ from pydantic import BaseModel, field_validator
 from core.manager import WorkerManager
 
 load_dotenv()
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger(__name__)
 
 
 def _validate_env():
@@ -233,9 +241,4 @@ def get_history(worker_id: str):
 
 if __name__ == "__main__":
     import uvicorn
-    print(f"\n{'═'*50}")
-    print(f"  🏢 AI Company - API Server")
-    print(f"  Swagger UI: http://localhost:8000/docs")
-    print(f"  사용 가능한 역할: {manager.available_roles()}")
-    print(f"{'═'*50}\n")
     uvicorn.run(app, host="0.0.0.0", port=8000)
