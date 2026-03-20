@@ -255,7 +255,14 @@ def _make_executor_node(workspace: str):
     cwd = workspace if workspace else None
 
     def _executor_node(state: DeveloperState) -> dict:
-        action_input = state.get("action_input", "")
+        action_input = state.get("action_input", "").strip()
+        if not action_input:
+            return {
+                "exec_success": False,
+                "exec_output": "",
+                "exec_summary": "실행 오류: action_input이 비어 있습니다",
+            }
+
         print(f"⚡ 실행 (workspace={workspace or 'CWD'}): {action_input[:100]}...")
 
         try:
