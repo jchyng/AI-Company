@@ -1,5 +1,6 @@
 """Worker 기본 클래스 - 모든 직원 유형의 공통 인터페이스"""
 
+import uuid
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Optional
@@ -23,7 +24,7 @@ class BaseWorker(ABC):
 
     def new_conversation(self) -> Conversation:
         """새 대화 시작"""
-        conv_id = f"conv-{len(self.conversations) + 1}"
+        conv_id = f"conv-{uuid.uuid4().hex[:8]}"
         conv = Conversation(conv_id)
         self.conversations.append(conv)
         self.current_conv = conv

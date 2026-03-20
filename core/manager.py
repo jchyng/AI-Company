@@ -1,5 +1,6 @@
 """Worker Manager - 직원 생성/관리/조회"""
 
+import uuid
 from typing import Optional
 from workers.base import BaseWorker
 from workers.developer import DeveloperWorker
@@ -18,17 +19,15 @@ class WorkerManager:
 
     def __init__(self):
         self.workers: dict[str, BaseWorker] = {}
-        self._counter = 0
 
     def hire(self, role: str, name: str = "", project: str = "", workspace: str = "") -> BaseWorker:
         """새 직원 채용. role에 따라 적절한 Worker 유형 생성."""
         if role not in WORKER_ROLES:
             raise ValueError(f"지원하지 않는 역할: {role}. 가능한 역할: {list(WORKER_ROLES.keys())}")
 
-        self._counter += 1
-        worker_id = f"{role[:3]}-{self._counter}"
+        worker_id = f"{role[:3]}-{uuid.uuid4().hex[:8]}"
         if not name:
-            name = f"{role.title()} {self._counter}"
+            name = f"{role.title()}"
 
         worker_cls = WORKER_ROLES[role]
         worker = worker_cls(worker_id, name, project, workspace)
