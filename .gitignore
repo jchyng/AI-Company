@@ -27,3 +27,13 @@ workspaces/
 # OS
 .DS_Store
 Thumbs.db
+
+# 런타임 생성물
+*.db
+*.log
+hello.txt
+
+# 프론트엔드
+frontend/node_modules/
+frontend/dist/
+frontend/package-lock.json
