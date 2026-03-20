@@ -59,7 +59,18 @@ OPENAI_API_KEY=sk-...
 ### 3. 백엔드 실행
 
 ```bash
+# 가상환경 생성 및 활성화
+python -m venv venv
+
+# Windows
+venv\Scripts\activate
+# macOS / Linux
+source venv/bin/activate
+
+# 패키지 설치
 pip install -r requirements.txt
+
+# 서버 실행
 python server.py
 # → http://localhost:8000
 # → Swagger UI: http://localhost:8000/docs
@@ -270,7 +281,7 @@ WORKER_ROLES = {
 ## 테스트 실행
 
 ```bash
-# 전체 테스트 (35 케이스)
+# venv 활성화 후
 python -m pytest tests/ -v
 
 # 영역별 실행
