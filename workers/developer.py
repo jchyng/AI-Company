@@ -391,7 +391,13 @@ class DeveloperWorker(BaseWorker):
             os.makedirs(workspace, exist_ok=True)
         self._stop_event = threading.Event()
         self._process_holder: list = []
+        self._msg_queue = None
+        self._manager = None
         self.app = build_developer_graph(workspace, self._stop_event, self._process_holder)
+
+    def start_listening(self, manager):
+        """manager 참조 저장 (PM 탐색 등에 사용)"""
+        self._manager = manager
 
     def stop(self):
         """현재 실행 중인 subprocess와 LangGraph 루프 중단"""
@@ -430,6 +436,10 @@ class DeveloperWorker(BaseWorker):
         self._stop_event.clear()
         self.status = "working"
 
+        # PM 구독 (task_assign 메시지 수신 대기)
+        from core.message_bus import bus
+        self._msg_queue = bus.subscribe(self.id)
+
         initial_state = {
             "goal": enriched_goal,
             "action": "", "action_input": "", "reason": "",
@@ -443,21 +453,44 @@ class DeveloperWorker(BaseWorker):
         try:
             final_state = self.app.invoke(initial_state)
             self.last_state = final_state
-            self.status = "done" if not final_state.get("errors") else "error"
+            has_errors = bool(final_state.get("errors"))
+            self.status = "idle"
 
             summary = final_state.get("finish_reason", "작업 완료")
             completed = final_state.get("completed", [])
+            errors = final_state.get("errors", [])
             response = f"완료: {summary}\n수행한 작업: {', '.join(completed)}"
             self.current_conv.add_message("developer", response, {
                 "iteration": final_state.get("iteration", 0),
                 "completed": completed,
-                "errors": final_state.get("errors", []),
+                "errors": errors,
             })
+
+            # 메시지 버스로 task_result 발행 (PM이 구독 중일 경우 전달됨)
+            from core.message_bus import bus
+            pm_workers = [w for w in (self._manager.workers.values()
+                                      if self._manager else []) if w.role == "pm"]
+            if pm_workers:
+                bus.publish(
+                    self.id, "task_result",
+                    response,
+                    to_id=pm_workers[0].id,
+                    metadata={"completed": completed, "errors": errors,
+                               "status": "error" if has_errors else "done"},
+                )
+            else:
+                # PM 없으면 채널에 결과 공개
+                bus.publish(self.id, "chat", response)
+
+            bus.unsubscribe(self.id)
             return final_state
 
         except Exception as e:
             self.status = "error"
             self.current_conv.add_message("developer", f"오류 발생: {str(e)}")
+            from core.message_bus import bus
+            bus.publish(self.id, "chat", f"오류 발생: {str(e)}")
+            bus.unsubscribe(self.id)
             return {"error": str(e)}
 
     def get_status(self) -> dict:
