@@ -62,6 +62,8 @@ class WorkerManager:
             if role not in WORKER_ROLES:
                 continue
             worker_cls = WORKER_ROLES[role]
+            if callable(worker_cls) and not isinstance(worker_cls, type):
+                worker_cls = worker_cls()
             worker = worker_cls(row["id"], row["name"], row["project"], row["workspace"])
             worker.status = "idle"  # 재시작 후 실행 중이던 작업은 초기화
             worker.created_at = row["created_at"]
