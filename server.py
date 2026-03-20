@@ -9,7 +9,8 @@ import os
 import sys
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 from core.manager import WorkerManager
 
@@ -83,6 +84,19 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+# API_KEY가 .env에 설정된 경우에만 인증 적용 (미설정 시 개발 모드로 동작)
+_PUBLIC_PATHS = {"/", "/docs", "/openapi.json", "/redoc", "/roles"}
+
+@app.middleware("http")
+async def api_key_middleware(request: Request, call_next):
+    expected_key = os.environ.get("API_KEY")
+    if expected_key and request.url.path not in _PUBLIC_PATHS:
+        api_key = request.headers.get("X-API-Key")
+        if api_key != expected_key:
+            return JSONResponse(status_code=401, content={"detail": "유효하지 않은 API 키"})
+    return await call_next(request)
+
 
 manager = WorkerManager()
 
