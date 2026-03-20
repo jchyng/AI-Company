@@ -54,6 +54,9 @@ CREATE TABLE IF NOT EXISTS pending_queue (
 );
 
 CREATE INDEX IF NOT EXISTS idx_pq_status ON pending_queue(status);
+
+INSERT OR IGNORE INTO workers (id, role, name, status) VALUES ('ceo', 'ceo', 'CEO', 'online');
+INSERT OR IGNORE INTO channels (id, name, description) VALUES ('general', 'general', '전체 채널');
 """
 
 

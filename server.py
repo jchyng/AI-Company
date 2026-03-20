@@ -5,15 +5,17 @@ AI Company - 통합 FastAPI 서버
 새 직원 유형은 workers/ 에 추가하고 core/manager.py에 등록하면 됨.
 """
 
+import asyncio
 import logging
 import os
 import sys
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 from core.manager import WorkerManager
+from core.message_bus import bus
 
 load_dotenv()
 
@@ -26,7 +28,6 @@ logger = logging.getLogger(__name__)
 
 
 def _validate_env():
-    """필수 환경변수 시작 시 검증"""
     missing = []
     if not os.environ.get("OPENAI_API_KEY"):
         missing.append("OPENAI_API_KEY")
@@ -41,9 +42,11 @@ async def lifespan(app: FastAPI):
     _validate_env()
     from db.database import init_db
     init_db()
+    bus.set_event_loop(asyncio.get_event_loop())
     manager.restore_from_db()
     logger.info("DB 초기화 완료 / Worker %d명 복구", len(manager.workers))
     yield
+
 
 # =============================================================
 # 요청/응답 모델
@@ -86,6 +89,18 @@ class ChatRequest(BaseModel):
             raise ValueError("message는 5000자 이하여야 합니다")
         return v
 
+
+class CeoStatusRequest(BaseModel):
+    status: str
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, v: str) -> str:
+        if v not in ("online", "offline"):
+            raise ValueError("status는 'online' 또는 'offline'이어야 합니다")
+        return v
+
+
 # =============================================================
 # FastAPI 앱
 # =============================================================
@@ -97,8 +112,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# API_KEY가 .env에 설정된 경우에만 인증 적용 (미설정 시 개발 모드로 동작)
-_PUBLIC_PATHS = {"/", "/docs", "/openapi.json", "/redoc", "/roles"}
+_PUBLIC_PATHS = {"/", "/docs", "/openapi.json", "/redoc", "/roles", "/ws"}
 
 @app.middleware("http")
 async def api_key_middleware(request: Request, call_next):
@@ -113,7 +127,9 @@ async def api_key_middleware(request: Request, call_next):
 manager = WorkerManager()
 
 
-# --- 시스템 ---
+# =============================================================
+# 시스템
+# =============================================================
 
 @app.get("/", summary="API 정보")
 def root():
@@ -130,7 +146,76 @@ def list_roles():
     return {"roles": manager.available_roles()}
 
 
-# --- 직원 관리 ---
+# =============================================================
+# 실시간 — WebSocket + 메시지
+# =============================================================
+
+@app.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket):
+    await ws.accept()
+    q = bus.connect_ws()
+    logger.info("WebSocket 연결: %s", ws.client)
+    try:
+        while True:
+            msg = await q.get()
+            await ws.send_text(msg)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        bus.disconnect_ws(q)
+        logger.info("WebSocket 해제: %s", ws.client)
+
+
+@app.get("/messages", summary="채널 메시지 이력")
+def get_messages(channel: str = "general", after: int = 0, limit: int = 50):
+    from db.models import load_messages
+    return {"messages": load_messages(channel, after, limit)}
+
+
+@app.post("/messages", summary="메시지 발행 (WebSocket 폴백)")
+def post_message(from_id: str, body: str, msg_type: str = "chat",
+                 to_id: str = None, channel: str = "general"):
+    msg_id = bus.publish(from_id, msg_type, body, to_id=to_id, channel_id=channel)
+    return {"message_id": msg_id}
+
+
+# =============================================================
+# CEO 상태 + 보류 큐
+# =============================================================
+
+@app.get("/ceo/status", summary="CEO 상태 조회")
+def get_ceo_status():
+    from db.models import get_ceo_status as _get
+    return {"status": _get()}
+
+
+@app.patch("/ceo/status", summary="CEO 상태 변경")
+def update_ceo_status(req: CeoStatusRequest):
+    from db.models import set_ceo_status, load_pending, resolve_pending, get_ceo_status as _get
+    set_ceo_status(req.status)
+
+    flushed = 0
+    if req.status == "online":
+        pending = load_pending()
+        for item in pending:
+            bus.publish("system", "system",
+                        f"[보류 메시지 복구] {item['from_id']}: {item['body']}",
+                        channel_id="general")
+            resolve_pending(item["id"])
+            flushed += 1
+
+    return {"status": req.status, "flushed_pending": flushed}
+
+
+@app.get("/ceo/pending", summary="보류 중인 에스컬레이션 목록")
+def get_pending():
+    from db.models import load_pending
+    return {"pending": load_pending()}
+
+
+# =============================================================
+# 직원 관리
+# =============================================================
 
 @app.post("/workers", summary="직원 채용")
 def hire_worker(req: HireRequest):
@@ -138,10 +223,9 @@ def hire_worker(req: HireRequest):
         worker = manager.hire(req.role, req.name, req.project, req.workspace)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {
-        "message": f"{worker.name} 채용 완료 ({worker.role})",
-        "worker": worker.get_status(),
-    }
+    bus.publish("system", "system",
+                f"{worker.name}({worker.role})이 채용되었습니다.", channel_id="general")
+    return {"message": f"{worker.name} 채용 완료 ({worker.role})", "worker": worker.get_status()}
 
 
 @app.get("/workers", summary="전체 직원 목록")
@@ -164,9 +248,23 @@ def fire_worker(worker_id: str):
     worker = manager.get(worker_id)
     if not worker:
         raise HTTPException(status_code=404, detail=f"{worker_id}를 찾을 수 없음")
-    name = worker.name
+    name, role = worker.name, worker.role
     manager.fire(worker_id)
+    bus.publish("system", "system", f"{name}({role})이 해고되었습니다.", channel_id="general")
     return {"message": f"{name} ({worker_id}) 해고됨"}
+
+
+@app.post("/workers/{worker_id}/stop", summary="작업 중단")
+def stop_worker(worker_id: str):
+    worker = manager.get(worker_id)
+    if not worker:
+        raise HTTPException(status_code=404, detail=f"{worker_id}를 찾을 수 없음")
+    if worker.status != "working":
+        raise HTTPException(status_code=400, detail="작업 중인 상태가 아닙니다")
+    worker.stop()
+    bus.publish("system", "system",
+                f"{worker.name}의 작업이 CEO에 의해 중단되었습니다.", channel_id="general")
+    return {"message": f"{worker.name} 작업 중단됨", "status": worker.status}
 
 
 @app.get("/dashboard", summary="전체 현황 대시보드")
@@ -174,7 +272,9 @@ def dashboard():
     return manager.dashboard()
 
 
-# --- 대화 ---
+# =============================================================
+# 대화
+# =============================================================
 
 @app.post("/workers/{worker_id}/chat", summary="직원에게 작업 지시")
 def chat_with_worker(worker_id: str, req: ChatRequest):
@@ -182,6 +282,7 @@ def chat_with_worker(worker_id: str, req: ChatRequest):
     if not worker:
         raise HTTPException(status_code=404, detail=f"{worker_id}를 찾을 수 없음")
 
+    bus.publish("ceo", "chat", req.message, to_id=worker_id, channel_id="general")
     result = worker.execute(req.message)
 
     return {
@@ -194,7 +295,6 @@ def chat_with_worker(worker_id: str, req: ChatRequest):
             "completed": result.get("completed", []),
             "errors": result.get("errors", []),
             "iteration": result.get("iteration", 0),
-            "step_history": result.get("step_history", []),
         },
     }
 
@@ -217,26 +317,16 @@ def new_conversation(worker_id: str):
     if not worker:
         raise HTTPException(status_code=404, detail=f"{worker_id}를 찾을 수 없음")
     conv = worker.new_conversation()
-    return {
-        "message": f"새 대화 시작 ({conv.id})",
-        "conversation_id": conv.id,
-    }
+    return {"message": f"새 대화 시작 ({conv.id})", "conversation_id": conv.id}
 
-
-# --- 모니터링 ---
 
 @app.get("/workers/{worker_id}/history", summary="Step 이력 조회")
 def get_history(worker_id: str):
     worker = manager.get(worker_id)
     if not worker:
         raise HTTPException(status_code=404, detail=f"{worker_id}를 찾을 수 없음")
-
-    # Developer는 get_history가 있음, 다른 역할은 빈 리스트
-    history = worker.get_history() if hasattr(worker, 'get_history') else []
-    return {
-        "worker_id": worker_id,
-        "history": history,
-    }
+    history = worker.get_history() if hasattr(worker, "get_history") else []
+    return {"worker_id": worker_id, "history": history}
 
 
 # =============================================================
