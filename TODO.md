@@ -1,13 +1,6 @@
 # TODO
 
-## 1순위 — 버그/보안 (지금 당장)
-
-- [ ] 환경변수 시작 시 검증 (`OPENAI_API_KEY` 없으면 즉시 종료)
-- [ ] `HireRequest` / `ChatRequest` 입력 검증 (빈 문자열, 메시지 길이 제한)
-- [ ] `subprocess` 호출 전 `action_input` 검증 (빈 값, 위험 패턴 차단)
-- [ ] API 인증 미들웨어 추가 (API Key 방식, `.env`에서 `API_KEY` 로드)
-
-## 2순위 — MVP 완성
+## 1순위 — MVP 완성
 
 - [ ] SQLite 연동 (`db/database.py`, `db/models.py`) — Worker/대화 영속성
 - [ ] 서버 재시작 시 Worker 상태 복구
