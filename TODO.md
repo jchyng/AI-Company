@@ -1,8 +1,3 @@
 # TODO
 
-## 다음 — 테스트 + 안정화
-
-- [ ] 단위 테스트 추가 (worker, message_bus, db)
-- [ ] 통합 테스트 (PM → Developer 흐름)
-- [ ] `frontend/` npm install 후 실제 동작 검증
-- [ ] Worker 상태 변경 시 WebSocket system 메시지에 metadata 포함 (worker_id, status)
+(없음 — 모든 항목 완료)
