@@ -72,11 +72,12 @@ class MessageBus:
     def publish(self, from_id: str, msg_type: str, body: str,
                 to_id: Optional[str] = None,
                 metadata: Optional[dict] = None,
-                channel_id: str = "general") -> int:
+                channel_id: str = "general",
+                ws_only: bool = False) -> int:
         """
         메시지 발행.
         1. DB 저장
-        2. 수신자 Worker 큐에 적재 (to_id 없으면 전체 채널)
+        2. 수신자 Worker 큐에 적재 (ws_only=True 이면 생략)
         3. 모든 WebSocket 큐에 브로드캐스트
         """
         from db.models import save_message
@@ -94,12 +95,13 @@ class MessageBus:
         }
 
         with self._lock:
-            if to_id:
-                if to_id in self._worker_queues:
-                    self._worker_queues[to_id].put(message)
-            else:
-                for q in self._worker_queues.values():
-                    q.put(message)
+            if not ws_only:
+                if to_id:
+                    if to_id in self._worker_queues:
+                        self._worker_queues[to_id].put(message)
+                else:
+                    for q in self._worker_queues.values():
+                        q.put(message)
             ws_queues = list(self._ws_queues)
 
         # WebSocket 브로드캐스트 (thread-safe)

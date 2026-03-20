@@ -34,6 +34,17 @@ class BaseWorker(ABC):
             update_worker_status(self.id, value)
         except Exception:
             pass  # DB 미초기화 상태(테스트 등)에서는 무시
+        try:
+            from core.message_bus import bus
+            bus.publish(
+                from_id="system",
+                msg_type="system",
+                body=f"{self.name} 상태 변경: {value}",
+                metadata={"worker_id": self.id, "status": value},
+                ws_only=True,
+            )
+        except Exception:
+            pass
 
     def stop(self):
         """현재 작업 중단. 서브클래스에서 오버라이드 가능."""
