@@ -51,10 +51,12 @@ erDiagram
 
 | 컬럼 | 타입 | 제약조건 | 설명 |
 |------|------|---------|------|
-| id | TEXT | PK | "ceo", "pm-1", "dev-1" |
+| id | TEXT | PK | "dev-a3f2c1b8" (UUID 8자리) |
 | role | TEXT | NOT NULL | "ceo", "pm", "developer" |
 | name | TEXT | NOT NULL | 표시 이름 |
-| status | TEXT | DEFAULT 'idle' | idle / working / offline |
+| project | TEXT | DEFAULT '' | 담당 프로젝트명 |
+| workspace | TEXT | DEFAULT '' | 작업 디렉토리 경로 |
+| status | TEXT | DEFAULT 'idle' | idle / working / done / error |
 | created_at | TEXT | DEFAULT CURRENT_TIMESTAMP | 생성일 |
 
 ### channels
