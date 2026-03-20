@@ -178,7 +178,7 @@ def _controller_node(state: DeveloperState) -> dict:
 
     try:
         response = _client.chat.completions.create(
-            model="gpt-5.4-mini",
+            model=os.environ.get("OPENAI_MODEL", "gpt-5.4-mini"),
             messages=[
                 {"role": "system", "content": DEVELOPER_SYSTEM_PROMPT},
                 {"role": "user", "content": f"현재 Agent 상태:\n{context}\n\n다음 행동을 결정하라. JSON으로만 응답."}

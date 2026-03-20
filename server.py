@@ -5,9 +5,32 @@ AI Company - 통합 FastAPI 서버
 새 직원 유형은 workers/ 에 추가하고 core/manager.py에 등록하면 됨.
 """
 
+import os
+import sys
+from contextlib import asynccontextmanager
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from core.manager import WorkerManager
+
+load_dotenv()
+
+
+def _validate_env():
+    """필수 환경변수 시작 시 검증"""
+    missing = []
+    if not os.environ.get("OPENAI_API_KEY"):
+        missing.append("OPENAI_API_KEY")
+    if missing:
+        print(f"❌ 필수 환경변수 미설정: {', '.join(missing)}", file=sys.stderr)
+        print("   .env 파일을 확인하세요.", file=sys.stderr)
+        sys.exit(1)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    _validate_env()
+    yield
 
 # =============================================================
 # 요청/응답 모델
@@ -30,6 +53,7 @@ app = FastAPI(
     title="AI Company API",
     description="AI 직원 관리 시스템 - Developer, PM, Marketer",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 manager = WorkerManager()

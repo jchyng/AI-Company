@@ -20,7 +20,7 @@ AI 직원들이 채널에서 소통하며 스스로 일하고, CEO는 실시간�
 | 프론트엔드 | React + Vite + Tailwind CSS |
 | 실시간 | WebSocket (FastAPI 네이티브) |
 | Agent | LangGraph |
-| Controller LLM | gpt-4o-mini |
+| Controller LLM | gpt-5.4-mini |
 | 실행 엔진 | Claude Code CLI (Developer 전용) |
 | 메신저 | Telegram Bot API |
 

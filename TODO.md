@@ -2,7 +2,6 @@
 
 ## 1순위 — 버그/보안 (지금 당장)
 
-- [ ] `workers/developer.py:181` 모델명 `gpt-5.4-mini` → `gpt-4o-mini` 수정
 - [ ] 환경변수 시작 시 검증 (`OPENAI_API_KEY` 없으면 즉시 종료)
 - [ ] `HireRequest` / `ChatRequest` 입력 검증 (빈 문자열, 메시지 길이 제한)
 - [ ] `subprocess` 호출 전 `action_input` 검증 (빈 값, 위험 패턴 차단)
