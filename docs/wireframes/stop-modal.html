@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Company - 중단 확인 모달 와이어프레임</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Pretendard', 'Inter', -apple-system, sans-serif; background: #f5f5f5; }
+  
+  .wireframe-label {
+    position: fixed; top: 0; left: 0; right: 0;
+    background: #333; color: #fff; text-align: center;
+    padding: 6px; font-size: 12px; z-index: 200;
+  }
+
+  /* ── Dimmed Background (simulated) ── */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.35);
+    display: flex; align-items: center; justify-content: center;
+    padding-top: 30px;
+  }
+
+  /* ── Modal ── */
+  .modal {
+    background: #fff;
+    border: 2px solid #ccc;
+    border-radius: 10px;
+    padding: 28px 32px;
+    width: 380px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+  }
+  .modal-icon {
+    font-size: 28px; text-align: center; margin-bottom: 12px;
+  }
+  .modal-title {
+    font-size: 16px; font-weight: bold; color: #333;
+    text-align: center; margin-bottom: 8px;
+  }
+  .modal-desc {
+    font-size: 13px; color: #777; text-align: center;
+    line-height: 1.6; margin-bottom: 20px;
+  }
+  .modal-info {
+    background: #f5f5f5; border: 1px solid #ddd;
+    border-radius: 6px; padding: 12px 14px;
+    margin-bottom: 20px;
+  }
+  .modal-info-row {
+    display: flex; justify-content: space-between;
+    font-size: 13px; padding: 2px 0;
+  }
+  .modal-info-label { color: #888; }
+  .modal-info-value { color: #333; font-weight: 500; }
+
+  .modal-buttons {
+    display: flex; gap: 10px;
+  }
+  .btn {
+    flex: 1; padding: 10px;
+    border-radius: 6px; font-size: 14px;
+    text-align: center; cursor: pointer;
+    border: 2px solid;
+  }
+  .btn-cancel {
+    background: #fff; border-color: #ddd; color: #555;
+  }
+  .btn-stop {
+    background: #d9534f; border-color: #c9302c; color: #fff;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<div class="wireframe-label">📐 AI Company — 중단 확인 모달 와이어프레임 (로우파이)</div>
+
+<div class="overlay">
+  <div class="modal">
+    <div class="modal-icon">⚠️</div>
+    <div class="modal-title">작업을 중단하시겠습니까?</div>
+    <div class="modal-desc">
+      현재 진행 중인 작업이 즉시 중단됩니다.<br>
+      중단된 작업은 다시 시작해야 합니다.
+    </div>
+    <div class="modal-info">
+      <div class="modal-info-row">
+        <span class="modal-info-label">직원</span>
+        <span class="modal-info-value">Dev-1 (Developer)</span>
+      </div>
+      <div class="modal-info-row">
+        <span class="modal-info-label">현재 작업</span>
+        <span class="modal-info-value">todo.py CLI 작성</span>
+      </div>
+      <div class="modal-info-row">
+        <span class="modal-info-label">진행 시간</span>
+        <span class="modal-info-value">13분</span>
+      </div>
+    </div>
+    <div class="modal-buttons">
+      <div class="btn btn-cancel">취소</div>
+      <div class="btn btn-stop">중단</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

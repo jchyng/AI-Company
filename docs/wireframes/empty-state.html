@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Company - 빈 상태 와이어프레임</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Pretendard', 'Inter', -apple-system, sans-serif; background: #f5f5f5; }
+  
+  .wireframe-label {
+    position: fixed; top: 0; left: 0; right: 0;
+    background: #333; color: #fff; text-align: center;
+    padding: 6px; font-size: 12px; z-index: 100;
+  }
+
+  .container {
+    display: flex; height: 100vh; padding-top: 30px;
+  }
+
+  /* ── Sidebar (same as main) ── */
+  .sidebar {
+    width: 256px; min-width: 256px;
+    background: #e0e0e0; border-right: 2px solid #bbb;
+    display: flex; flex-direction: column;
+  }
+  .sidebar-header {
+    padding: 16px 14px 12px;
+    border-bottom: 2px solid #bbb;
+    font-size: 16px; font-weight: bold; color: #333;
+  }
+  .sidebar-section-title {
+    padding: 12px 14px 4px;
+    font-size: 11px; font-weight: bold; color: #777;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .sidebar-item {
+    padding: 4px 14px;
+    font-size: 14px; color: #555;
+    cursor: pointer; border-radius: 4px; margin: 1px 8px;
+  }
+  .sidebar-item.active { background: #aaa; color: #fff; font-weight: bold; }
+
+  .sidebar-empty {
+    padding: 8px 14px; font-size: 12px; color: #999;
+  }
+
+  .ceo-status {
+    margin-top: auto;
+    padding: 12px 14px;
+    border-top: 2px solid #bbb;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  }
+  .status-dot.online { background: #5a9a5a; border: 1px solid #4a8a4a; }
+  .ceo-label { font-size: 13px; color: #444; }
+  .toggle-track {
+    width: 36px; height: 20px;
+    background: #5a9a5a; border-radius: 10px;
+    position: relative; cursor: pointer; border: 1px solid #999;
+  }
+  .toggle-knob {
+    width: 16px; height: 16px;
+    background: #fff; border-radius: 50%;
+    position: absolute; top: 1px; left: 17px;
+    border: 1px solid #999;
+  }
+
+  /* ── Content ── */
+  .content {
+    flex: 1; display: flex; flex-direction: column;
+    background: #fff;
+  }
+  .channel-header {
+    padding: 12px 20px;
+    border-bottom: 2px solid #ddd;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .channel-header-name { font-size: 16px; font-weight: bold; color: #333; }
+
+  /* ── Empty State ── */
+  .empty-state {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px;
+  }
+  .empty-icon { font-size: 48px; }
+  .empty-title { font-size: 16px; font-weight: bold; color: #555; }
+  .empty-desc { font-size: 13px; color: #999; text-align: center; line-height: 1.6; }
+  .empty-cta {
+    margin-top: 8px; padding: 10px 24px;
+    background: #ccc; border: 1px solid #999;
+    border-radius: 6px; font-size: 14px; color: #555;
+    cursor: pointer;
+  }
+
+  /* ── Message Input ── */
+  .input-area {
+    padding: 12px 20px;
+    border-top: 2px solid #ddd;
+  }
+  .input-box {
+    display: flex; gap: 8px; align-items: flex-end;
+  }
+  .input-field {
+    flex: 1; padding: 10px 12px;
+    border: 2px solid #ddd; border-radius: 6px;
+    font-size: 14px; background: #fafafa;
+    min-height: 40px; display: flex; align-items: center;
+  }
+  .input-placeholder { color: #aaa; }
+  .send-btn {
+    padding: 10px 20px;
+    background: #ccc; border: 1px solid #999;
+    border-radius: 6px; font-size: 14px; color: #555;
+  }
+</style>
+</head>
+<body>
+
+<div class="wireframe-label">📐 AI Company — 빈 상태 (초기 화면) 와이어프레임 (로우파이)</div>
+
+<div class="container">
+  <!-- ══ SIDEBAR ══ -->
+  <div class="sidebar">
+    <div class="sidebar-header">🏢 AI Company</div>
+
+    <div class="sidebar-section-title">채널</div>
+    <div class="sidebar-item active"># general</div>
+
+    <div class="sidebar-section-title">직원</div>
+    <div class="sidebar-empty">등록된 직원이 없습니다.</div>
+
+    <div class="ceo-status">
+      <span class="status-dot online"></span>
+      <span class="ceo-label">CEO (나)</span>
+      <div style="margin-left: auto;">
+        <div class="toggle-track">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ CONTENT ══ -->
+  <div class="content">
+    <div class="channel-header">
+      <span class="channel-header-name"># general</span>
+    </div>
+
+    <div class="empty-state">
+      <div class="empty-icon">💬</div>
+      <div class="empty-title">아직 대화가 없습니다</div>
+      <div class="empty-desc">
+        직원을 채용하고 첫 번째 작업을 지시해보세요.<br>
+        AI 직원들의 모든 소통이 여기에 표시됩니다.
+      </div>
+      <div class="empty-cta">+ 직원 채용하기</div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-box">
+        <div class="input-field">
+          <span class="input-placeholder">#general 에 메시지 보내기...</span>
+        </div>
+        <div class="send-btn">전송</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

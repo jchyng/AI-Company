@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Company - 메인 화면 와이어프레임</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Pretendard', 'Inter', -apple-system, sans-serif; background: #f5f5f5; }
+  
+  .wireframe-label {
+    position: fixed; top: 0; left: 0; right: 0;
+    background: #333; color: #fff; text-align: center;
+    padding: 6px; font-size: 12px; z-index: 100;
+  }
+
+  .container {
+    display: flex; height: 100vh; padding-top: 30px;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: 256px; min-width: 256px;
+    background: #e0e0e0; border-right: 2px solid #bbb;
+    display: flex; flex-direction: column;
+  }
+  .sidebar-header {
+    padding: 16px 14px 12px;
+    border-bottom: 2px solid #bbb;
+    font-size: 16px; font-weight: bold; color: #333;
+  }
+  .sidebar-section-title {
+    padding: 12px 14px 4px;
+    font-size: 11px; font-weight: bold; color: #777;
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .sidebar-item {
+    padding: 4px 14px;
+    font-size: 14px; color: #555;
+    cursor: pointer; border-radius: 4px; margin: 1px 8px;
+  }
+  .sidebar-item:hover { background: #d0d0d0; }
+  .sidebar-item.active { background: #aaa; color: #fff; font-weight: bold; }
+
+  /* ── Worker Status ── */
+  .worker-item {
+    padding: 6px 14px;
+    margin: 2px 8px; border-radius: 4px;
+    display: flex; align-items: flex-start; gap: 8px;
+  }
+  .worker-info { flex: 1; min-width: 0; }
+  .worker-name-row {
+    display: flex; align-items: center; gap: 6px;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    flex-shrink: 0; margin-top: 1px;
+  }
+  .status-dot.idle { background: #888; }
+  .status-dot.working { background: #d4a017; border: 1px solid #b8860b; }
+  .status-dot.online { background: #5a9a5a; border: 1px solid #4a8a4a; }
+  .worker-name { font-size: 13px; color: #444; }
+  .worker-task { font-size: 11px; color: #888; margin-top: 1px; margin-left: 14px; }
+  .stop-btn {
+    width: 22px; height: 22px;
+    background: #ccc; border: 1px solid #999;
+    border-radius: 4px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: #666; flex-shrink: 0; margin-top: 1px;
+  }
+  .stop-btn.active { background: #d9534f; border-color: #c9302c; color: #fff; }
+
+  /* ── CEO Status ── */
+  .ceo-status {
+    margin-top: auto;
+    padding: 12px 14px;
+    border-top: 2px solid #bbb;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .toggle-track {
+    width: 36px; height: 20px;
+    background: #ccc; border-radius: 10px;
+    position: relative; cursor: pointer; border: 1px solid #999;
+  }
+  .toggle-knob {
+    width: 16px; height: 16px;
+    background: #fff; border-radius: 50%;
+    position: absolute; top: 1px; left: 1px;
+    border: 1px solid #999;
+  }
+  .toggle-track.on { background: #5a9a5a; }
+  .toggle-track.on .toggle-knob { left: 17px; }
+  .ceo-label { font-size: 13px; color: #444; }
+
+  /* ── Content Area ── */
+  .content {
+    flex: 1; display: flex; flex-direction: column;
+    background: #fff;
+  }
+
+  /* ── Channel Header ── */
+  .channel-header {
+    padding: 12px 20px;
+    border-bottom: 2px solid #ddd;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .channel-header-name { font-size: 16px; font-weight: bold; color: #333; }
+  .channel-header-desc { font-size: 12px; color: #888; margin-left: 8px; }
+
+  /* ── Message Timeline ── */
+  .messages {
+    flex: 1; overflow-y: auto; padding: 16px 20px;
+  }
+  .message {
+    display: flex; gap: 10px; padding: 6px 0;
+  }
+  .message + .message { margin-top: 4px; }
+  .avatar {
+    width: 36px; height: 36px;
+    background: #ddd; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; color: #777; flex-shrink: 0;
+    border: 1px solid #ccc;
+  }
+  .msg-content { flex: 1; min-width: 0; }
+  .msg-header {
+    display: flex; align-items: baseline; gap: 8px;
+  }
+  .msg-sender { font-size: 14px; font-weight: bold; color: #333; }
+  .msg-role { font-size: 11px; color: #999; }
+  .msg-time { font-size: 11px; color: #aaa; }
+  .msg-body { font-size: 14px; color: #333; margin-top: 3px; line-height: 1.6; }
+
+  /* Message type variants */
+  .msg-box {
+    margin-top: 4px; padding: 10px 12px;
+    border-radius: 6px; border-left: 4px solid;
+  }
+  .msg-box.task-assign {
+    background: #f0f0f0; border-left-color: #5a9a5a;
+  }
+  .msg-box.task-result {
+    background: #f0f0f0; border-left-color: #4a7ab5;
+  }
+  .msg-box.escalation {
+    background: #f0f0f0; border-left-color: #d4a017;
+  }
+  .msg-box-label {
+    font-size: 11px; font-weight: bold; color: #777;
+    text-transform: uppercase; margin-bottom: 4px;
+  }
+  .msg-box-content { font-size: 13px; color: #444; line-height: 1.5; }
+
+  .system-msg {
+    text-align: center; font-size: 12px; color: #aaa;
+    padding: 8px 0;
+  }
+
+  .typing-indicator {
+    display: flex; gap: 10px; padding: 6px 0; align-items: center;
+  }
+  .typing-dots {
+    display: flex; gap: 3px; margin-left: 46px;
+  }
+  .typing-dots span {
+    width: 6px; height: 6px; background: #bbb; border-radius: 50%;
+  }
+  .typing-label { font-size: 12px; color: #aaa; }
+
+  /* ── Message Input ── */
+  .input-area {
+    padding: 12px 20px;
+    border-top: 2px solid #ddd;
+  }
+  .input-box {
+    display: flex; gap: 8px; align-items: flex-end;
+  }
+  .input-field {
+    flex: 1; padding: 10px 12px;
+    border: 2px solid #ddd; border-radius: 6px;
+    font-size: 14px; color: #333;
+    background: #fafafa; min-height: 40px;
+    display: flex; align-items: center;
+  }
+  .input-placeholder { color: #aaa; }
+  .send-btn {
+    padding: 10px 20px;
+    background: #ccc; border: 1px solid #999;
+    border-radius: 6px; font-size: 14px; color: #555;
+    cursor: pointer;
+  }
+
+  /* ── Annotation Labels ── */
+  .annotation {
+    position: absolute;
+    background: #ff6b6b; color: #fff;
+    padding: 2px 8px; border-radius: 10px;
+    font-size: 10px; font-weight: bold;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+
+<div class="wireframe-label">📐 AI Company — 메인 화면 와이어프레임 (로우파이)</div>
+
+<div class="container">
+  <!-- ══ SIDEBAR ══ -->
+  <div class="sidebar">
+    <div class="sidebar-header">🏢 AI Company</div>
+
+    <div class="sidebar-section-title">채널</div>
+    <div class="sidebar-item active"># general</div>
+    <div class="sidebar-item"># project-todoapp</div>
+    <div class="sidebar-item"># project-blog</div>
+
+    <div class="sidebar-section-title">직원</div>
+
+    <div class="worker-item">
+      <div class="worker-info">
+        <div class="worker-name-row">
+          <span class="status-dot online"></span>
+          <span class="worker-name">PM-1</span>
+        </div>
+        <div class="worker-task">대기 중</div>
+      </div>
+    </div>
+
+    <div class="worker-item">
+      <div class="worker-info">
+        <div class="worker-name-row">
+          <span class="status-dot working"></span>
+          <span class="worker-name">Dev-1</span>
+        </div>
+        <div class="worker-task">todo.py CLI 작성 중</div>
+      </div>
+      <div class="stop-btn active" title="작업 중단">■</div>
+    </div>
+
+    <div class="worker-item">
+      <div class="worker-info">
+        <div class="worker-name-row">
+          <span class="status-dot idle"></span>
+          <span class="worker-name">Dev-2</span>
+        </div>
+        <div class="worker-task">오프라인</div>
+      </div>
+    </div>
+
+    <!-- CEO Status -->
+    <div class="ceo-status">
+      <span class="status-dot online"></span>
+      <span class="ceo-label">CEO (나)</span>
+      <div style="margin-left: auto;">
+        <div class="toggle-track on">
+          <div class="toggle-knob"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ CONTENT ══ -->
+  <div class="content">
+
+    <!-- Channel Header -->
+    <div class="channel-header">
+      <span class="channel-header-name"># general</span>
+      <span class="channel-header-desc">전체 소통 채널</span>
+    </div>
+
+    <!-- Message Timeline -->
+    <div class="messages">
+
+      <div class="system-msg">── 2026년 3월 19일 ──</div>
+
+      <!-- CEO message -->
+      <div class="message">
+        <div class="avatar">👤</div>
+        <div class="msg-content">
+          <div class="msg-header">
+            <span class="msg-sender">CEO</span>
+            <span class="msg-role">나</span>
+            <span class="msg-time">오전 9:00</span>
+          </div>
+          <div class="msg-body">TodoApp CLI를 만들어줘. Python 기반으로 하고, 추가/삭제/목록 조회/완료 표시 기능이 있어야 해.</div>
+        </div>
+      </div>
+
+      <!-- PM response -->
+      <div class="message">
+        <div class="avatar">📋</div>
+        <div class="msg-content">
+          <div class="msg-header">
+            <span class="msg-sender">PM-1</span>
+            <span class="msg-role">PM</span>
+            <span class="msg-time">오전 9:01</span>
+          </div>
+          <div class="msg-body">네, 이해했습니다. 작업을 3단계로 분해하겠습니다.</div>
+          <div class="msg-box task-assign">
+            <div class="msg-box-label">📌 작업 지시 → Dev-1</div>
+            <div class="msg-box-content">
+              <strong>작업 1:</strong> todo.py 기본 구조 작성<br>
+              <strong>기대 결과:</strong> add, delete, list, complete 명령어가 동작하는 CLI<br>
+              <strong>완료 기준:</strong> 각 명령어 실행 시 정상 출력 확인
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Developer working -->
+      <div class="message">
+        <div class="avatar">💻</div>
+        <div class="msg-content">
+          <div class="msg-header">
+            <span class="msg-sender">Dev-1</span>
+            <span class="msg-role">Developer</span>
+            <span class="msg-time">오전 9:02</span>
+          </div>
+          <div class="msg-body">작업을 시작합니다.</div>
+        </div>
+      </div>
+
+      <!-- Developer result -->
+      <div class="message">
+        <div class="avatar">💻</div>
+        <div class="msg-content">
+          <div class="msg-header">
+            <span class="msg-sender">Dev-1</span>
+            <span class="msg-role">Developer</span>
+            <span class="msg-time">오전 9:15</span>
+          </div>
+          <div class="msg-box task-result">
+            <div class="msg-box-label">✅ 작업 완료 보고</div>
+            <div class="msg-box-content">
+              <strong>상태:</strong> 완료<br>
+              <strong>요약:</strong> todo.py 생성 완료. add, delete, list, complete 4개 명령어 구현. JSON 파일 기반 저장.<br>
+              <strong>완료 항목:</strong> CLI 파서 설정, CRUD 함수 구현, 파일 I/O 처리
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PM review -->
+      <div class="message">
+        <div class="avatar">📋</div>
+        <div class="msg-content">
+          <div class="msg-header">
+            <span class="msg-sender">PM-1</span>
+            <span class="msg-role">PM</span>
+            <span class="msg-time">오전 9:16</span>
+          </div>
+          <div class="msg-body">결과를 확인했습니다. 4개 명령어 모두 구현되었고 완료 기준을 충족합니다. 승인합니다. 다음 작업을 지시하겠습니다.</div>
+        </div>
+      </div>
+
+      <!-- Escalation example -->
+      <div class="message">
+        <div class="avatar">💻</div>
+        <div class="msg-content">
+          <div class="msg-header">
+            <span class="msg-sender">Dev-1</span>
+            <span class="msg-role">Developer</span>
+            <span class="msg-time">오전 9:30</span>
+          </div>
+          <div class="msg-box escalation">
+            <div class="msg-box-label">⚠️ 에스컬레이션 → PM-1</div>
+            <div class="msg-box-content">
+              <strong>이슈:</strong> 우선순위 기능 추가 요청이 있었는데, 우선순위를 숫자(1-5)로 할지 라벨(높음/중간/낮음)로 할지 기획 방향이 필요합니다.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Typing indicator -->
+      <div class="typing-indicator">
+        <div class="typing-dots">
+          <span></span><span></span><span></span>
+        </div>
+        <span class="typing-label">PM-1이 입력 중...</span>
+      </div>
+
+    </div>
+
+    <!-- Message Input -->
+    <div class="input-area">
+      <div class="input-box">
+        <div class="input-field">
+          <span class="input-placeholder">#general 에 메시지 보내기...</span>
+        </div>
+        <div class="send-btn">전송</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>
