@@ -6,12 +6,17 @@ from workers.base import BaseWorker
 from workers.developer import DeveloperWorker
 from db.models import save_worker, update_worker_status, delete_worker, load_all_workers
 
+# 지연 임포트로 순환 참조 방지
+def _get_pm_worker_class():
+    from workers.pm import PmWorker
+    return PmWorker
+
 
 # 역할별 Worker 클래스 매핑 (새 직원 유형 추가 시 여기에 등록)
 WORKER_ROLES = {
     "developer": DeveloperWorker,
-    # "pm": PmWorker,              # 나중에 추가
-    # "marketer": MarketerWorker,  # 나중에 추가
+    "pm": _get_pm_worker_class,   # callable → 지연 로드
+    # "marketer": MarketerWorker,
 }
 
 
@@ -31,15 +36,21 @@ class WorkerManager:
             name = f"{role.title()}"
 
         worker_cls = WORKER_ROLES[role]
+        if callable(worker_cls) and not isinstance(worker_cls, type):
+            worker_cls = worker_cls()  # 지연 로드 함수 호출
         worker = worker_cls(worker_id, name, project, workspace)
         self.workers[worker_id] = worker
+        if hasattr(worker, "start_listening"):
+            worker.start_listening(self)
         save_worker(worker.id, worker.role, worker.name,
                     worker.project, worker.workspace, worker.status, worker.created_at)
         return worker
 
     def fire(self, worker_id: str) -> bool:
         if worker_id in self.workers:
-            del self.workers[worker_id]
+            worker = self.workers.pop(worker_id)
+            if hasattr(worker, "stop_listening"):
+                worker.stop_listening()
             delete_worker(worker_id)
             return True
         return False
@@ -55,6 +66,8 @@ class WorkerManager:
             worker.status = "idle"  # 재시작 후 실행 중이던 작업은 초기화
             worker.created_at = row["created_at"]
             self.workers[worker.id] = worker
+            if hasattr(worker, "start_listening"):
+                worker.start_listening(self)
             update_worker_status(worker.id, "idle")
 
     def get(self, worker_id: str) -> Optional[BaseWorker]:
