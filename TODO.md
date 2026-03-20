@@ -1,11 +1,9 @@
 # TODO
 
-## 다음 — 확장
+## 다음 — 테스트 + 안정화
 
-- [ ] 메시지 버스 구현 (`core/message_bus.py`) — Worker 간 pub/sub
-- [ ] WebSocket 실시간 브로드캐스트 (`server.py`)
-- [ ] PM Agent 구현 (`workers/pm.py`)
-- [ ] 에스컬레이션 체인 (Developer → PM → CEO)
-- [ ] Telegram Bot 연동 (`integrations/telegram.py`)
-- [ ] 프론트엔드 구현 (`frontend/`)
-- [ ] 단위 테스트 추가
+- [ ] 단위 테스트 추가 (worker, message_bus, db)
+- [ ] 통합 테스트 (PM → Developer 흐름)
+- [ ] .env.example 파일 추가 (OPENAI_API_KEY, API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, DB_PATH)
+- [ ] `frontend/` npm install 후 실제 동작 검증
+- [ ] Worker 상태 변경 시 WebSocket system 메시지에 metadata 포함 (worker_id, status)
