@@ -41,15 +41,13 @@ class PmWorker(BaseWorker):
         self._msg_queue: queue.Queue = None
         self._listener: threading.Thread = None
         self._running = False
-        self._manager = None
 
     # ------------------------------------------------------------------
     # 메시지 버스 구독
     # ------------------------------------------------------------------
 
-    def start_listening(self, manager):
+    def start_listening(self, manager=None):
         from core.message_bus import bus
-        self._manager = manager
         self._msg_queue = bus.subscribe(self.id)
         self._running = True
         self._listener = threading.Thread(target=self._loop, daemon=True, name=f"pm-{self.id}")
@@ -104,28 +102,28 @@ class PmWorker(BaseWorker):
             logger.error("PM LLM 오류: %s", e)
             return {"action": "chat", "to": "ceo", "body": f"처리 중 오류: {e}", "metadata": {}}
 
-    def _get_developer(self):
-        if not self._manager:
-            return None
-        for w in self._manager.workers.values():
-            if w.role == "developer":
-                return w
+    def _find_developer_id(self) -> str | None:
+        """DB에서 활성 Developer ID 조회 — 직접 manager 참조 대신 버스 규칙 준수"""
+        from db.models import load_all_workers
+        for w in load_all_workers():
+            if w["role"] == "developer":
+                return w["id"]
         return None
 
     def _process_goal(self, goal: str):
         from core.message_bus import bus
         self.status = "working"
 
-        dev = self._get_developer()
-        if not dev:
+        dev_id = self._find_developer_id()
+        if not dev_id:
             bus.publish(self.id, "chat", "Developer가 없습니다. 먼저 Developer를 채용해주세요.")
             self.status = "idle"
             return
 
         decision = self._call_llm(
-            f"CEO 요청: {goal}\n\nDeveloper ID: {dev.id}\n\nDeveloper에게 지시할 내용을 결정하라."
+            f"CEO 요청: {goal}\n\nDeveloper ID: {dev_id}\n\nDeveloper에게 지시할 내용을 결정하라."
         )
-        self._dispatch(decision, fallback_to=dev.id, fallback_body=goal)
+        self._dispatch(decision, fallback_to=dev_id, fallback_body=goal)
         self.status = "idle"
 
     def _review_result(self, from_id: str, body: str, metadata: dict):
