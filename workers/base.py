@@ -1,10 +1,13 @@
 """Worker 기본 클래스 - 모든 직원 유형의 공통 인터페이스"""
 
+import logging
 import uuid
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Optional
 from core.conversation import Conversation
+
+logger = logging.getLogger(__name__)
 
 
 class BaseWorker(ABC):
@@ -32,8 +35,8 @@ class BaseWorker(ABC):
         try:
             from db.models import update_worker_status
             update_worker_status(self.id, value)
-        except Exception:
-            pass  # DB 미초기화 상태(테스트 등)에서는 무시
+        except Exception as e:
+            logger.debug("status DB update skipped (%s): %s", self.id, e)
         try:
             from core.message_bus import bus
             bus.publish(
@@ -43,8 +46,8 @@ class BaseWorker(ABC):
                 metadata={"worker_id": self.id, "status": value},
                 ws_only=True,
             )
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("status bus publish skipped (%s): %s", self.id, e)
 
     def stop(self):
         """현재 작업 중단. 서브클래스에서 오버라이드 가능."""
@@ -52,8 +55,8 @@ class BaseWorker(ABC):
         try:
             from db.models import update_worker_status
             update_worker_status(self.id, "idle")
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("stop DB update skipped (%s): %s", self.id, e)
 
     def new_conversation(self) -> Conversation:
         """새 대화 시작"""

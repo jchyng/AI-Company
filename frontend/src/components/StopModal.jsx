@@ -1,17 +1,19 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useMessageStore } from '../stores/messageStore'
 
 export default function StopModal({ worker, onClose }) {
   const updateWorkerStatus = useMessageStore((s) => s.updateWorkerStatus)
+  const [loading, setLoading] = useState(false)
 
   const handleStop = async () => {
+    setLoading(true)
     try {
       await fetch(`/api/workers/${worker.id}/stop`, { method: 'POST' })
       updateWorkerStatus(worker.id, 'idle')
+      onClose()
     } catch (e) {
       alert('중단 실패: ' + e.message)
-    } finally {
-      onClose()
+      setLoading(false)
     }
   }
 
@@ -25,15 +27,17 @@ export default function StopModal({ worker, onClose }) {
         <div className="flex gap-2 justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-lg text-sm bg-surface-3 hover:bg-gray-600"
+            disabled={loading}
+            className="px-4 py-2 rounded-lg text-sm bg-surface-3 hover:bg-gray-600 disabled:opacity-50"
           >
             취소
           </button>
           <button
             onClick={handleStop}
-            className="px-4 py-2 rounded-lg text-sm bg-danger hover:bg-red-600 text-white"
+            disabled={loading}
+            className="px-4 py-2 rounded-lg text-sm bg-danger hover:bg-red-600 text-white disabled:opacity-50"
           >
-            중단
+            {loading ? '중단 중...' : '중단'}
           </button>
         </div>
       </div>
