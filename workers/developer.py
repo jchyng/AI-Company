@@ -52,6 +52,8 @@ class DeveloperState(TypedDict):
     consecutive_skip: int
     prev_inputs: Annotated[list[str], _append_list]
     finish_reason: str
+    worker_id: str    # 채널 스트리밍용
+    worker_name: str  # 채널 스트리밍용
 
 
 # =============================================================
@@ -163,7 +165,23 @@ finish를 선택하려면 아래 모두 충족:
 
 
 # =============================================================
-# 4. LangGraph 노드
+# 4. 채널 스트리밍 헬퍼
+# =============================================================
+
+def _stream(state: DeveloperState, body: str) -> None:
+    """현재 Worker 이름으로 채널에 진행 상황을 실시간 발행."""
+    worker_id = state.get("worker_id")
+    if not worker_id:
+        return
+    try:
+        from core.message_bus import bus
+        bus.publish(worker_id, "chat", body, channel_id="general")
+    except Exception:
+        pass  # 테스트 환경 등 DB 미초기화 상태에서는 무시
+
+
+# =============================================================
+# 5. LangGraph 노드
 # =============================================================
 
 def _controller_node(state: DeveloperState) -> dict:
@@ -197,6 +215,15 @@ def _controller_node(state: DeveloperState) -> dict:
 
     logger.info("STEP %d/15 | action=%s | reason=%s",
                 iteration, decision.get("action"), decision.get("reason"))
+
+    action = decision.get("action", "finish")
+    reason = decision.get("reason", "")
+    if action == "finish":
+        _stream(state, f"[🏁 Step {iteration}] 완료 판단 — {reason}")
+    else:
+        inp_preview = decision.get("input", "")[:60]
+        _stream(state, f"[🧠 Step {iteration}] {reason}")
+        _stream(state, f"[⚙️ 실행 예정] `{inp_preview}`")
 
     return {
         "action": decision.get("action", "finish"),
@@ -237,6 +264,7 @@ def _guard_node(state: DeveloperState) -> dict:
     if is_duplicate:
         new_skip = consecutive_skip + 1
         logger.warning("유사 명령 반복 감지 (연속 %d회): %s", new_skip, action_input[:60])
+        _stream(state, f"[⏭️ Skip] 유사 명령 반복 감지 ({new_skip}회) — 다른 접근 시도 중")
         return {
             "consecutive_skip": new_skip,
             "fail_count": state.get("fail_count", 0) + 1,
@@ -266,6 +294,7 @@ def _make_executor_node(workspace: str, stop_event: threading.Event, process_hol
                     "exec_summary": "실행 오류: action_input이 비어 있습니다"}
 
         logger.info("실행 workspace=%s | %s", workspace or "CWD", action_input[:100])
+        _stream(state, f"[⚙️ 실행 중] `{action_input[:100]}`")
 
         try:
             proc = subprocess.Popen(
@@ -326,11 +355,13 @@ def _evaluator_node(state: DeveloperState) -> dict:
             completed_items.append(completed_task)
         updates["completed"] = completed_items
         logger.info("Step %d 성공", iteration)
+        _stream(state, f"[✅ 성공] {summary[:120]}")
     else:
         new_fail = state.get("fail_count", 0) + 1
         updates["fail_count"] = new_fail
         updates["errors"] = [summary[:200]]
         logger.warning("Step %d 실패 (누적: %d회)", iteration, new_fail)
+        _stream(state, f"[❌ 실패 {new_fail}/3] {summary[:120]}")
         if new_fail >= 3:
             updates["finish_reason"] = "3회 연속 실패"
 
@@ -448,6 +479,8 @@ class DeveloperWorker(BaseWorker):
             "completed": [], "errors": [], "step_history": [],
             "iteration": 0, "fail_count": 0, "consecutive_skip": 0,
             "prev_inputs": [], "finish_reason": "",
+            "worker_id": self.id,
+            "worker_name": self.name,
         }
 
         try:
@@ -460,6 +493,7 @@ class DeveloperWorker(BaseWorker):
             completed = final_state.get("completed", [])
             errors = final_state.get("errors", [])
             response = f"완료: {summary}\n수행한 작업: {', '.join(completed)}"
+            bus.publish(self.id, "task_result", response, channel_id="general")
             self.current_conv.add_message("developer", response, {
                 "iteration": final_state.get("iteration", 0),
                 "completed": completed,

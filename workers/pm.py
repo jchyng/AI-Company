@@ -120,6 +120,7 @@ class PmWorker(BaseWorker):
             self.status = "idle"
             return
 
+        bus.publish(self.id, "chat", f"[📋 작업 분석 중] CEO 요청을 분해합니다...")
         decision = self._call_llm(
             f"CEO 요청: {goal}\n\nDeveloper ID: {dev_id}\n\nDeveloper에게 지시할 내용을 결정하라."
         )
