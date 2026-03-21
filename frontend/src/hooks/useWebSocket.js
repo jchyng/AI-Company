@@ -13,14 +13,21 @@ export function useWebSocket() {
     ws.current = new WebSocket(WS_URL)
 
     ws.current.onmessage = (e) => {
+      let msg
       try {
-        const msg = JSON.parse(e.data)
-        addMessage(msg)
-        // system 메시지에서 worker 상태 변경 감지
-        if (msg.type === 'system' && msg.metadata?.worker_id) {
-          updateWorkerStatus(msg.metadata.worker_id, msg.metadata.status)
-        }
-      } catch (_) {}
+        msg = JSON.parse(e.data)
+      } catch (err) {
+        console.warn('[WS] JSON parse error:', err)
+        return
+      }
+      if (!msg || typeof msg.id !== 'number' || typeof msg.type !== 'string') {
+        console.warn('[WS] unexpected message shape:', msg)
+        return
+      }
+      addMessage(msg)
+      if (msg.type === 'system' && msg.metadata?.worker_id && msg.metadata?.status) {
+        updateWorkerStatus(msg.metadata.worker_id, msg.metadata.status)
+      }
     }
 
     ws.current.onclose = () => {
