@@ -54,11 +54,13 @@ def save_message(channel_id: str, from_id: str, to_id: Optional[str],
         return cur.lastrowid
 
 
-def load_messages(channel_id: str, after: int = 0, limit: int = 50) -> list[dict]:
+def load_messages(channel_id: str, after: int = 0, limit: int = 50,
+                  include_system: bool = False) -> list[dict]:
+    type_clause = "" if include_system else "AND type != 'system'"
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT id, channel_id, from_id, to_id, type, body, metadata, created_at
-               FROM messages WHERE channel_id = ? AND id > ?
+            f"""SELECT id, channel_id, from_id, to_id, type, body, metadata, created_at
+               FROM messages WHERE channel_id = ? AND id > ? {type_clause}
                ORDER BY id ASC LIMIT ?""",
             (channel_id, after, limit),
         ).fetchall()

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react'
 import { useMessageStore } from '../stores/messageStore'
 
+const DISPLAY_NAME = { ceo: 'CEO', system: 'System' }
+
 const TYPE_STYLE = {
   chat: 'text-gray-200',
   task_assign: 'text-blue-300',
@@ -17,7 +19,13 @@ const TYPE_BADGE = {
 
 export default function MessageTimeline() {
   const messages = useMessageStore((s) => s.messages)
+  const workers = useMessageStore((s) => s.workers)
   const bottomRef = useRef(null)
+
+  const nameOf = (id) => {
+    if (!id) return null
+    return DISPLAY_NAME[id] ?? workers.find((w) => w.id === id)?.name ?? id
+  }
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -36,9 +44,9 @@ export default function MessageTimeline() {
       {messages.map((msg) => (
         <div key={msg.id} className="group">
           <div className="flex items-baseline gap-2 mb-0.5">
-            <span className="text-sm font-medium text-gray-300">{msg.from_id}</span>
+            <span className="text-sm font-medium text-gray-300">{nameOf(msg.from_id)}</span>
             {msg.to_id && (
-              <span className="text-xs text-gray-600">→ {msg.to_id}</span>
+              <span className="text-xs text-gray-600">→ {nameOf(msg.to_id)}</span>
             )}
             {TYPE_BADGE[msg.type] && (
               <span className={`text-xs px-1.5 py-0.5 rounded ${TYPE_BADGE[msg.type]}`}>

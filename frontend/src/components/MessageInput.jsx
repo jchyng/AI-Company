@@ -10,6 +10,7 @@ export default function MessageInput({ targetWorkerId }) {
     const msg = text.trim()
     if (!msg || sending) return
     setSending(true)
+    setText('')
     try {
       if (targetWorkerId) {
         await fetch(`/api/workers/${targetWorkerId}/chat`, {
@@ -18,16 +19,9 @@ export default function MessageInput({ targetWorkerId }) {
           body: JSON.stringify({ message: msg }),
         })
       } else {
-        await fetch('/api/messages', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        })
-        // fallback: POST /messages query param
         const params = new URLSearchParams({ from_id: 'ceo', body: msg, msg_type: 'chat' })
         await fetch(`/api/messages?${params}`, { method: 'POST' })
       }
-      setText('')
     } catch (e) {
       console.error(e)
     } finally {
