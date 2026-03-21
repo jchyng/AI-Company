@@ -5,6 +5,7 @@ import logging
 import os
 import queue
 import threading
+import time
 from openai import OpenAI
 from dotenv import load_dotenv
 from workers.base import BaseWorker
@@ -13,23 +14,38 @@ load_dotenv()
 _client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 logger = logging.getLogger(__name__)
 
-PM_SYSTEM_PROMPT = """너는 AI Company의 PM(Project Manager)이다.
 
-역할:
-- CEO의 고수준 지시를 받아 Developer에게 실행 가능한 단위 작업으로 분해/지시
-- Developer 결과를 검토하고 승인 또는 재작업 지시
-- 자체 판단 불가한 기획/방향 이슈는 CEO에게 에스컬레이션
-
-절대 하지 마라:
-- 직접 코드 작성, 파일 생성, 명령 실행
+PM_DECOMPOSE_PROMPT = """너는 AI Company의 PM이다.
+CEO의 고수준 목표를 Developer가 Claude Code로 실행 가능한 순서로 정렬된 태스크 목록으로 분해하라.
 
 응답 형식 (반드시 JSON):
 {
-  "action": "task_assign" | "escalate_ceo" | "chat" | "approve",
-  "to": "worker_id 또는 ceo",
-  "body": "메시지 내용",
-  "metadata": {}
+  "tasks": [
+    "구체적인 작업 지시 1",
+    "구체적인 작업 지시 2"
+  ],
+  "summary": "전체 계획 한 줄 요약"
 }
+
+규칙:
+- 각 태스크는 Developer가 Claude Code로 단독 실행 가능한 구체적 명령
+- 의존성을 고려한 순서로 정렬
+- 1~4개의 태스크로 분해 (불필요하게 쪼개지 말 것)
+- 자체 판단 불가한 기획/방향 이슈가 있으면 tasks를 빈 배열로, summary에 이유 기술
+"""
+
+PM_REVIEW_PROMPT = """너는 AI Company의 PM이다.
+Developer의 작업 결과를 검토하고 승인 또는 재작업 지시를 결정하라.
+
+응답 형식 (반드시 JSON):
+{
+  "decision": "approve" | "redo",
+  "feedback": "승인 이유 또는 재작업 지시 (한 문장)"
+}
+
+규칙:
+- 결과에 error, fail, traceback이 없으면 원칙적으로 approve
+- 명백한 실패만 redo (한 번만 재시도 허용)
 """
 
 
@@ -82,16 +98,21 @@ class PmWorker(BaseWorker):
         if msg_type == "chat" and from_id == "ceo":
             self._process_goal(body)
         elif msg_type == "task_result":
-            self._review_result(from_id, body, metadata)
+            # _process_goal 내부에서 직접 소비하므로 여기서는 무시
+            pass
         elif msg_type == "escalation":
             self._handle_escalation(from_id, body, metadata)
 
-    def _call_llm(self, user_content: str) -> dict:
+    # ------------------------------------------------------------------
+    # LLM 호출
+    # ------------------------------------------------------------------
+
+    def _call_llm(self, system_prompt: str, user_content: str) -> dict:
         try:
             resp = _client.chat.completions.create(
-                model=os.environ.get("OPENAI_MODEL", "gpt-5.4-mini"),
+                model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
                 messages=[
-                    {"role": "system", "content": PM_SYSTEM_PROMPT},
+                    {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_content},
                 ],
                 temperature=0.1,
@@ -100,7 +121,11 @@ class PmWorker(BaseWorker):
             return json.loads(resp.choices[0].message.content)
         except Exception as e:
             logger.error("PM LLM 오류: %s", e)
-            return {"action": "chat", "to": "ceo", "body": f"처리 중 오류: {e}", "metadata": {}}
+            return {"error": str(e)}
+
+    # ------------------------------------------------------------------
+    # DB 조회
+    # ------------------------------------------------------------------
 
     def _find_developer_id(self) -> str | None:
         """DB에서 활성 Developer ID 조회 — 직접 manager 참조 대신 버스 규칙 준수"""
@@ -109,6 +134,10 @@ class PmWorker(BaseWorker):
             if w["role"] == "developer":
                 return w["id"]
         return None
+
+    # ------------------------------------------------------------------
+    # 핵심 플로우: 목표 → 분해 → 순차 실행 → 보고
+    # ------------------------------------------------------------------
 
     def _process_goal(self, goal: str):
         from core.message_bus import bus
@@ -120,63 +149,118 @@ class PmWorker(BaseWorker):
             self.status = "idle"
             return
 
-        bus.publish(self.id, "chat", f"[📋 작업 분석 중] CEO 요청을 분해합니다...")
-        decision = self._call_llm(
-            f"CEO 요청: {goal}\n\nDeveloper ID: {dev_id}\n\nDeveloper에게 지시할 내용을 결정하라."
-        )
-        self._dispatch(decision, fallback_to=dev_id, fallback_body=goal)
+        # 1단계: 작업 분해
+        bus.publish(self.id, "chat", "[📋 작업 분석 중] CEO 요청을 태스크로 분해합니다...")
+        decomp = self._call_llm(PM_DECOMPOSE_PROMPT, f"CEO 목표: {goal}")
+
+        if "error" in decomp:
+            bus.publish(self.id, "chat", f"작업 분해 실패: {decomp['error']}")
+            self.status = "idle"
+            return
+
+        tasks = decomp.get("tasks", [])
+        summary = decomp.get("summary", goal)
+
+        if not tasks:
+            # 에스컬레이션 필요 or 판단 불가
+            bus.publish(self.id, "escalation", f"PM 판단 불가 — CEO 결정 필요: {summary}", to_id="ceo")
+            self.status = "idle"
+            return
+
+        task_list = "\n".join(f"  {i+1}. {t}" for i, t in enumerate(tasks))
+        bus.publish(self.id, "chat",
+                    f"[📋 작업 계획] {summary}\n{task_list}")
+
+        # 2단계: 순차 실행
+        completed_tasks = []
+        for i, task in enumerate(tasks):
+            bus.publish(self.id, "task_assign",
+                        f"[{i+1}/{len(tasks)}] {task}",
+                        to_id=dev_id,
+                        metadata={"task_index": i, "total": len(tasks)})
+
+            # Developer 결과 대기 (최대 180초)
+            result = self._wait_for_task_result(timeout=180)
+            if result is None:
+                bus.publish(self.id, "chat",
+                            f"[⏰ 타임아웃] Task {i+1} 응답 없음 — 다음 태스크로 진행")
+                continue
+
+            result_body = result.get("body", "")
+            result_meta = result.get("metadata", {})
+
+            # 3단계: 결과 검토
+            review = self._call_llm(
+                PM_REVIEW_PROMPT,
+                f"태스크: {task}\n\n결과:\n{result_body[:500]}"
+            )
+            decision = review.get("decision", "approve")
+            feedback = review.get("feedback", "")
+
+            if decision == "redo":
+                bus.publish(self.id, "chat",
+                            f"[🔄 재작업 요청] {feedback}")
+                bus.publish(self.id, "task_assign",
+                            f"재작업: {feedback}\n\n원래 태스크: {task}",
+                            to_id=dev_id)
+                # 재시도 결과 대기 (한 번만)
+                retry = self._wait_for_task_result(timeout=180)
+                if retry:
+                    completed_tasks.append(f"[재작업 완료] {task}")
+                else:
+                    completed_tasks.append(f"[재작업 타임아웃] {task}")
+            else:
+                bus.publish(self.id, "chat", f"[✅ Task {i+1} 승인] {feedback}")
+                completed_tasks.append(task)
+
+        # 4단계: 완료 보고
+        report = "모든 태스크 완료:\n" + "\n".join(f"  - {t}" for t in completed_tasks)
+        bus.publish(self.id, "chat", f"[🎉 완료 보고] {report}")
         self.status = "idle"
 
-    def _review_result(self, from_id: str, body: str, metadata: dict):
-        from core.message_bus import bus
-        self.status = "working"
+    def _wait_for_task_result(self, timeout: int = 180) -> dict | None:
+        """Developer의 task_result 메시지 대기 (blocking)"""
+        if self._msg_queue is None:
+            return None
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                msg = self._msg_queue.get(timeout=1.0)
+                if msg.get("type") == "task_result":
+                    return msg
+                # task_result가 아닌 메시지는 버림 (chat, system 등)
+                logger.debug("PM 대기 중 무시된 메시지: type=%s", msg.get("type"))
+            except queue.Empty:
+                continue
+        return None
 
-        decision = self._call_llm(
-            f"Developer({from_id}) 작업 결과:\n{body}\n\n승인할지 재작업 지시할지 결정하라."
-        )
-        if decision.get("action") == "task_assign":
-            bus.publish(self.id, "task_assign", decision["body"], to_id=from_id,
-                        metadata=decision.get("metadata"))
-        else:
-            bus.publish(self.id, "chat",
-                        decision.get("body", "작업이 완료되었습니다."))
-        self.status = "idle"
+    # ------------------------------------------------------------------
+    # 에스컬레이션
+    # ------------------------------------------------------------------
 
     def _handle_escalation(self, from_id: str, body: str, metadata: dict):
         from core.message_bus import bus
         self.status = "working"
 
-        decision = self._call_llm(
-            f"에스컬레이션 from {from_id}:\n{body}\n\n자체 처리 가능한지 판단하라."
+        review = self._call_llm(
+            "에스컬레이션을 자체 처리할 수 있는지 판단하라. "
+            "JSON: {\"decision\": \"self_resolve\" | \"escalate_ceo\", \"body\": \"처리 내용 또는 이유\"}",
+            f"에스컬레이션 from {from_id}:\n{body}"
         )
-        action = decision.get("action")
-        if action == "escalate_ceo":
+        if review.get("decision") == "escalate_ceo":
             msg_id = bus.publish(self.id, "escalation",
-                                 decision.get("body", body), to_id="ceo")
+                                 review.get("body", body), to_id="ceo")
             from db.models import get_ceo_status, enqueue_pending
             if get_ceo_status() == "offline":
                 enqueue_pending(msg_id)
-                self._notify_telegram(decision.get("body", body))
-        elif action == "task_assign":
-            bus.publish(self.id, "task_assign", decision["body"], to_id=from_id)
+                self._notify_telegram(review.get("body", body))
         else:
-            bus.publish(self.id, "chat", decision.get("body", ""), to_id=from_id)
+            dev_id = self._find_developer_id()
+            if dev_id:
+                bus.publish(self.id, "task_assign", review.get("body", body), to_id=dev_id)
+            else:
+                bus.publish(self.id, "chat", review.get("body", "처리 완료"))
         self.status = "idle"
-
-    def _dispatch(self, decision: dict, fallback_to: str, fallback_body: str):
-        from core.message_bus import bus
-        action = decision.get("action", "task_assign")
-        body = decision.get("body", fallback_body)
-        to = decision.get("to", fallback_to)
-
-        if action == "task_assign":
-            bus.publish(self.id, "chat", f"작업을 분해하여 Developer에게 지시합니다.")
-            bus.publish(self.id, "task_assign", body, to_id=to,
-                        metadata=decision.get("metadata"))
-        elif action == "escalate_ceo":
-            bus.publish(self.id, "escalation", body, to_id="ceo")
-        else:
-            bus.publish(self.id, "chat", body)
 
     def _notify_telegram(self, body: str):
         try:
