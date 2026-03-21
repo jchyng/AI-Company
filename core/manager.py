@@ -4,6 +4,7 @@ import uuid
 from typing import Optional
 from workers.base import BaseWorker
 from workers.developer import DeveloperWorker
+from workers.tester import TesterWorker
 from db.models import save_worker, update_worker_status, delete_worker, load_all_workers
 
 # 지연 임포트로 순환 참조 방지
@@ -16,6 +17,7 @@ def _get_pm_worker_class():
 WORKER_ROLES = {
     "developer": DeveloperWorker,
     "pm": _get_pm_worker_class,   # callable → 지연 로드
+    "tester": TesterWorker,
     # "marketer": MarketerWorker,
 }
 
