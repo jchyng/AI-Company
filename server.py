@@ -12,6 +12,7 @@ import sys
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 from core.manager import WorkerManager
@@ -110,6 +111,16 @@ app = FastAPI(
     description="AI 직원 관리 시스템 - Developer, PM, Marketer",
     version="1.0.0",
     lifespan=lifespan,
+)
+
+_CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(",")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 _PUBLIC_PATHS = {"/", "/docs", "/openapi.json", "/redoc", "/roles", "/ws"}
