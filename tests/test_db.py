@@ -79,7 +79,7 @@ def test_load_messages_limit(db):
 def test_message_metadata_roundtrip(db):
     meta = {"worker_id": "dev-001", "status": "working"}
     save_message("general", "system", None, "system", "상태변경", meta)
-    msgs = load_messages("general")
+    msgs = load_messages("general", include_system=True)
     stored = next(m for m in msgs if m["body"] == "상태변경")
     assert stored["metadata"] == meta
 
